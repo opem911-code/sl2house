@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>房東管家系統 Pro</title>
+  <meta name="theme-color" content="#0f172a" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif; }
+    .nav-btn.active { background: #2563eb; color: #ffffff; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen">
+
+  <!-- Desktop Sidebar -->
+  <aside class="hidden md:flex md:flex-col md:w-64 md:fixed md:inset-y-0 bg-slate-900 text-slate-200 z-30">
+    <div class="p-4 flex items-center gap-3 border-b border-slate-800">
+      <div class="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow">
+        <i class="fa-solid fa-building-user text-lg"></i>
+      </div>
+      <div class="min-w-0">
+        <h1 class="font-bold text-white text-sm truncate">房東管家系統 Pro</h1>
+        <p class="text-[11px] text-slate-400 truncate">雲端同步旗艦版</p>
+      </div>
+    </div>
+
+    <nav class="flex-1 p-3 space-y-1.5 overflow-y-auto">
+      <button type="button" onclick="switchTab('dashboard')" data-tab="dashboard" class="nav-btn active w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition hover:bg-slate-800">
+        <i class="fa-solid fa-house w-5 text-center"></i><span>總覽儀表板</span>
+      </button>
+      <button type="button" onclick="switchTab('properties')" data-tab="properties" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition hover:bg-slate-800">
+        <i class="fa-solid fa-building w-5 text-center"></i><span>租賃物管理</span>
+      </button>
+      <button type="button" onclick="switchTab('tenants')" data-tab="tenants" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition hover:bg-slate-800">
+        <i class="fa-solid fa-users w-5 text-center"></i><span>房客與租約</span>
+      </button>
+      <button type="button" onclick="switchTab('bills')" data-tab="bills" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition hover:bg-slate-800">
+        <i class="fa-solid fa-file-invoice-dollar w-5 text-center"></i><span>收租與水電</span>
+      </button>
+      <button type="button" onclick="switchTab('expenses')" data-tab="expenses" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition hover:bg-slate-800">
+        <i class="fa-solid fa-chart-line w-5 text-center"></i><span>成本與損益</span>
+      </button>
+      <button type="button" onclick="switchTab('repairs')" data-tab="repairs" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition hover:bg-slate-800">
+        <i class="fa-solid fa-screwdriver-wrench w-5 text-center"></i><span>報修與廠商</span>
+      </button>
+    </nav>
+
+    <div class="p-3 border-t border-slate-800 space-y-2">
+      <div class="px-2.5 py-1.5 rounded-lg bg-slate-800/70 flex items-center gap-2 text-[11px] text-slate-300">
+        <span id="sidebar-sync-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+        <span id="sidebar-sync-text" class="truncate">本機模式</span>
+      </div>
+      <button type="button" onclick="openSettingsModal()" class="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-medium transition">
+        <i class="fa-solid fa-gear"></i><span>設定與提醒</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <div class="md:pl-64 min-h-screen flex flex-col pb-20 md:pb-6">
+    <!-- Top Header -->
+    <header class="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-3 flex items-center justify-between gap-2">
+      <div class="min-w-0">
+        <h2 id="page-title" class="text-base font-extrabold text-slate-900 truncate">總覽儀表板</h2>
+        <p id="page-subtitle" class="text-[11px] text-slate-500 truncate">掌握本月收租進度、淨利與待辦提醒</p>
+      </div>
+      <div class="flex items-center gap-2 md:hidden">
+        <div class="px-2 py-1 rounded-full bg-slate-100 flex items-center gap-1.5 text-[10px] font-medium text-slate-600">
+          <span id="mobile-sync-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+          <span id="mobile-sync-text">本機</span>
+        </div>
+        <button type="button" onclick="openSettingsModal()" class="w-8 h-8 rounded-full bg-slate-900 text-white flex items-center justify-center text-xs">
+          <i class="fa-solid fa-gear"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- Dynamic Page Body -->
+    <main id="app-content" class="flex-1 p-4 max-w-6xl w-full mx-auto space-y-4"></main>
+  </div>
+
+  <!-- Mobile Bottom Nav -->
+  <nav class="md:hidden fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 flex items-center justify-around py-1.5 z-30">
+    <button type="button" onclick="switchTab('dashboard')" data-tab="dashboard" class="nav-btn active flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg text-[10px] font-medium text-slate-500">
+      <i class="fa-solid fa-house text-sm"></i><span>總覽</span>
+    </button>
+    <button type="button" onclick="switchTab('properties')" data-tab="properties" class="nav-btn flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg text-[10px] font-medium text-slate-500">
+      <i class="fa-solid fa-building text-sm"></i><span>物件</span>
+    </button>
+    <button type="button" onclick="switchTab('tenants')" data-tab="tenants" class="nav-btn flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg text-[10px] font-medium text-slate-500">
+      <i class="fa-solid fa-users text-sm"></i><span>房客</span>
+    </button>
+    <button type="button" onclick="switchTab('bills')" data-tab="bills" class="nav-btn flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg text-[10px] font-medium text-slate-500">
+      <i class="fa-solid fa-file-invoice-dollar text-sm"></i><span>帳單</span>
+    </button>
+    <button type="button" onclick="switchTab('expenses')" data-tab="expenses" class="nav-btn flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg text-[10px] font-medium text-slate-500">
+      <i class="fa-solid fa-chart-line text-sm"></i><span>損益</span>
+    </button>
+    <button type="button" onclick="switchTab('repairs')" data-tab="repairs" class="nav-btn flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg text-[10px] font-medium text-slate-500">
+      <i class="fa-solid fa-screwdriver-wrench text-sm"></i><span>報修</span>
+    </button>
+  </nav>
+
+  <!-- Settings & Cloud Sync Modal -->
+  <div id="settings-modal" class="hidden fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-5 space-y-4 shadow-xl">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 class="font-bold text-slate-900 text-base"><i class="fa-solid fa-cloud text-blue-600 mr-2"></i>設定與雲端同步</h3>
+        <button type="button" onclick="closeSettingsModal()" class="text-slate-400 hover:text-slate-700"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+
+      <div class="space-y-3 text-sm">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">共用同步碼（Space ID）</label>
+          <input id="input-space-id" type="text" placeholder="例如：sl2house-main" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          <p class="text-[11px] text-slate-400 mt-1">不同裝置輸入相同的同步碼，就會即時共享同一份資料。</p>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Firebase Config（JSON 或 JS 物件）</label>
+          <textarea id="input-firebase-config" rows="6" placeholder='{ "apiKey": "...", "authDomain": "...", "projectId": "sl2house", ... }' class="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+        </div>
+        <div class="flex gap-2">
+          <button type="button" onclick="saveCloudConfig()" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-xl font-semibold text-sm transition">儲存並連線雲端</button>
+          <button type="button" onclick="disconnectCloud()" class="px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-medium">斷開</button>
+        </div>
+      </div>
+
+      <div class="border-t border-slate-100 pt-3 space-y-2">
+        <p class="text-xs font-semibold text-slate-600">資料備份與還原</p>
+        <div class="flex gap-2">
+          <button type="button" onclick="exportBackup()" class="flex-1 bg-slate-900 text-white py-2 rounded-xl text-xs font-medium"><i class="fa-solid fa-download mr-1"></i>匯出 JSON 備份</button>
+          <label class="flex-1 bg-slate-100 text-slate-700 py-2 rounded-xl text-xs font-medium text-center cursor-pointer hover:bg-slate-200">
+            <i class="fa-solid fa-upload mr-1"></i>匯入備份
+            <input type="file" accept=".json" onchange="importBackup(event)" class="hidden" />
+          </label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Generic Form Modal -->
+  <div id="form-modal" class="hidden fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-5 space-y-4 shadow-xl">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 id="form-modal-title" class="font-bold text-slate-900 text-base">新增項目</h3>
+        <button type="button" onclick="closeFormModal()" class="text-slate-400 hover:text-slate-700"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+      <div id="form-modal-body" class="space-y-3 text-sm"></div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="hidden fixed top-16 left-1/2 -translate-x-1/2 bg-slate-900 text-white px-4 py-2 rounded-full text-xs font-medium shadow-lg z-50"></div>
+
+  <script>
+    const STORAGE_KEY = 'sl2house_data_v1';
+    const CLOUD_CFG_KEY = 'sl2house_cloud_cfg_v1';
+
+    let currentTab = 'dashboard';
+    let db = null;
+    let unsubscribeSnapshot = null;
+
+    const defaultState = {
+      properties: [],
+      tenants: [],
+      bills: [],
+      expenses: [],
+      repairs: []
+    };
+
+    let state = loadLocalState();
+
+    function loadLocalState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return JSON.parse(JSON.stringify(defaultState));
+        const parsed = JSON.parse(raw);
+        return {
+          properties: Array.isArray(parsed.properties) ? parsed.properties : [],
+          tenants: Array.isArray(parsed.tenants) ? parsed.tenants : [],
+          bills: Array.isArray(parsed.bills) ? parsed.bills : [],
+          expenses: Array.isArray(parsed.expenses) ? parsed.expenses : [],
+          repairs: Array.isArray(parsed.repairs) ? parsed.repairs : []
+        };
+      } catch (e) {
+        return JSON.parse(JSON.stringify(defaultState));
+      }
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      syncToCloud();
+      render();
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
+    }
+
+    function updateSyncStatus(connected, label) {
+      const sDot = document.getElementById('sidebar-sync-dot');
+      const sText = document.getElementById('sidebar-sync-text');
+      const mDot = document.getElementById('mobile-sync-dot');
+      const mText = document.getElementById('mobile-sync-text');
+      const color = connected ? 'bg-emerald-400' : 'bg-slate-400';
+      sDot.className = 'w-2 h-2 rounded-full ' + color;
+      mDot.className = 'w-2 h-2 rounded-full ' + color;
+      sText.textContent = label;
+      mText.textContent = connected ? '已同步' : '本機';
+    }
+
+    function parseFirebaseConfig(text) {
+      const cleaned = text.trim()
+        .replace(/^const\s+\w+\s*=\s*/i, '')
+        .replace(/;\s*$/, '');
+      try {
+        return JSON.parse(cleaned);
+      } catch (e) {
+        const jsonLike = cleaned.replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":').replace(/'/g, '"');
+        return JSON.parse(jsonLike);
+      }
+    }
+
+    function initCloudFromStorage() {
+      const raw = localStorage.getItem(CLOUD_CFG_KEY);
+      if (!raw) return;
+      try {
+        const cfg = JSON.parse(raw);
+        if (cfg.spaceId && cfg.firebaseConfig) {
+          connectFirebase(cfg.firebaseConfig, cfg.spaceId, false);
+        }
+      } catch (e) {
+        updateSyncStatus(false, '本機模式');
+      }
+    }
+
+    function connectFirebase(firebaseConfig, spaceId, showMsg) {
+      try {
+        if (!firebase.apps.length) {
+          firebase.initializeApp(firebaseConfig);
+        }
+        db = firebase.firestore();
+        if (unsubscribeSnapshot) unsubscribeSnapshot();
+        const docRef = db.collection('landlord_spaces').doc(spaceId);
+        unsubscribeSnapshot = docRef.onSnapshot((doc) => {
+          updateSyncStatus(true, '雲端同步中 · ' + spaceId);
+          if (doc.exists) {
+            const remote = doc.data();
+            if (remote && remote.payload) {
+              state = Object.assign(JSON.parse(JSON.stringify(defaultState)), remote.payload);
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+              render();
+            }
+          }
+        }, (err) => {
+          console.error(err);
+          updateSyncStatus(false, '連線失敗');
+          if (showMsg) showToast('雲端連線失敗，請檢查設定');
+        });
+        if (showMsg) showToast('已連線至 Firebase 雲端');
+      } catch (e) {
+        updateSyncStatus(false, '設定錯誤');
+        if (showMsg) showToast('Firebase 設定格式有誤');
+      }
+    }
+
+    function syncToCloud() {
+      if (!db) return;
+      const raw = localStorage.getItem(CLOUD_CFG_KEY);
+      if (!raw) return;
+      try {
+        const cfg = JSON.parse(raw);
+        if (!cfg.spaceId) return;
+        db.collection('landlord_spaces').doc(cfg.spaceId).set({
+          payload: state,
+          updatedAt: new Date().toISOString()
+        });
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    function openSettingsModal() {
+      const raw = localStorage.getItem(CLOUD_CFG_KEY);
+      if (raw) {
+        try {
+          const cfg = JSON.parse(raw);
+          document.getElementById('input-space-id').value = cfg.spaceId || '';
+          document.getElementById('input-firebase-config').value = cfg.firebaseConfig ? JSON.stringify(cfg.firebaseConfig, null, 2) : '';
+        } catch (e) {}
+      }
+      document.getElementById('settings-modal').classList.remove('hidden');
+    }
+
+    function closeSettingsModal() {
+      document.getElementById('settings-modal').classList.add('hidden');
+    }
+
+    function saveCloudConfig() {
+      const spaceId = document.getElementById('input-space-id').value.trim();
+      const cfgText = document.getElementById('input-firebase-config').value.trim();
+      if (!spaceId || !cfgText) {
+        showToast('請填寫同步碼與 Firebase Config');
+        return;
+      }
+      try {
+        const firebaseConfig = parseFirebaseConfig(cfgText);
+        localStorage.setItem(CLOUD_CFG_KEY, JSON.stringify({ spaceId, firebaseConfig }));
+        connectFirebase(firebaseConfig, spaceId, true);
+        closeSettingsModal();
+      } catch (e) {
+        showToast('Config 格式無法解析，請確認貼上完整 JSON');
+      }
+    }
+
+    function disconnectCloud() {
+      if (unsubscribeSnapshot) unsubscribeSnapshot();
+      db = null;
+      localStorage.removeItem(CLOUD_CFG_KEY);
+      updateSyncStatus(false, '本機模式');
+      showToast('已斷開雲端，切換回本機模式');
+      closeSettingsModal();
+    }
+
+    function exportBackup() {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'sl2house-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('已匯出備份檔');
+    }
+
+    function importBackup(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          state = Object.assign(JSON.parse(JSON.stringify(defaultState)), parsed);
+          saveState();
+          showToast('備份還原成功');
+          closeSettingsModal();
+        } catch (err) {
+          showToast('備份檔格式錯誤');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function switchTab(tab) {
+      currentTab = tab;
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.tab === tab);
+      });
+      const titles = {
+        dashboard: ['總覽儀表板', '掌握本月收租進度、淨利與待辦提醒'],
+        properties: ['租賃物管理', '管理物件地址、房號與月租金'],
+        tenants: ['房客與租約', '紀錄承租人聯絡方式與租期'],
+        bills: ['收租與水電', '追蹤已收／未收帳單與水電費'],
+        expenses: ['成本與損益', '管理修繕、管理費與淨利計算'],
+        repairs: ['報修與廠商', '追蹤待處理報修單與合作師傅']
+      };
+      document.getElementById('page-title').textContent = titles[tab][0];
+      document.getElementById('page-subtitle').textContent = titles[tab][1];
+      render();
+    }
+
+    function money(n) {
+      return '$' + (Number(n) || 0).toLocaleString('zh-TW');
+    }
+
+    function uid() {
+      return Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    }
+
+    function openFormModal(title, html) {
+      document.getElementById('form-modal-title').textContent = title;
+      document.getElementById('form-modal-body').innerHTML = html;
+      document.getElementById('form-modal').classList.remove('hidden');
+    }
+
+    function closeFormModal() {
+      document.getElementById('form-modal').classList.add('hidden');
+    }
+
+    function renderDashboard() {
+      const totalRooms = state.properties.length;
+      const occupied = state.tenants.length;
+      const paidIncome = state.bills.filter(b => b.paid).reduce((s, b) => s + Number(b.amount || 0), 0);
+      const pendingIncome = state.bills.filter(b => !b.paid).reduce((s, b) => s + Number(b.amount || 0), 0);
+      const totalExp = state.expenses.reduce((s, e) => s + Number(e.amount || 0), 0);
+      const net = paidIncome - totalExp;
+      const openRepairs = state.repairs.filter(r => r.status !== '已完成').length;
+
+      return `
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+            <p class="text-xs text-slate-500">已收租金</p>
+            <p class="text-xl font-extrabold text-emerald-600 mt-1">${money(paidIncome)}</p>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+            <p class="text-xs text-slate-500">待收帳款</p>
+            <p class="text-xl font-extrabold text-amber-600 mt-1">${money(pendingIncome)}</p>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+            <p class="text-xs text-slate-500">累計支出</p>
+            <p class="text-xl font-extrabold text-rose-600 mt-1">${money(totalExp)}</p>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+            <p class="text-xs text-slate-500">目前淨利</p>
+            <p class="text-xl font-extrabold ${net >= 0 ? 'text-blue-600' : 'text-rose-600'} mt-1">${money(net)}</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-2">
+            <div class="flex items-center justify-between">
+              <h3 class="font-bold text-slate-900 text-sm">物件與房客概況</h3>
+              <span class="text-xs bg-blue-50 text-blue-700 px-2 py-0.5 rounded-full font-medium">${occupied} / ${totalRooms} 租出</span>
+            </div>
+            <p class="text-xs text-slate-500">目前共有 ${totalRooms} 間租賃物、${occupied} 筆有效房客紀錄，待處理報修 ${openRepairs} 件。</p>
+            <div class="flex gap-2 pt-2">
+              <button type="button" onclick="switchTab('bills')" class="flex-1 bg-blue-600 text-white py-2 rounded-xl text-xs font-semibold">管理帳單</button>
+              <button type="button" onclick="openSettingsModal()" class="flex-1 bg-slate-100 text-slate-700 py-2 rounded-xl text-xs font-semibold">雲端同步設定</button>
+            </div>
+          </div>
+
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-2">
+            <h3 class="font-bold text-slate-900 text-sm">待收帳單提醒</h3>
+            ${state.bills.filter(b => !b.paid).length === 0
+              ? '<p class="text-xs text-slate-400 py-2">目前沒有未繳帳單，太棒了！</p>'
+              : state.bills.filter(b => !b.paid).slice(0, 4).map(b => `
+                <div class="flex items-center justify-between text-xs border-b border-slate-100 last:border-0 py-1.5">
+                  <span class="font-medium text-slate-700">${b.room} · ${b.month || ''}</span>
+                  <span class="font-bold text-amber-600">${money(b.amount)}</span>
+                </div>
+              `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderProperties() {
+      return `
+        <div class="flex items-center justify-between">
+          <p class="text-xs text-slate-500">共 ${state.properties.length} 間物件</p>
+          <button type="button" onclick="addPropertyModal()" class="bg-blue-600 text-white px-3.5 py-2 rounded-xl text-xs font-semibold">+ 新增物件</button>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          ${state.properties.length === 0
+            ? '<div class="bg-white p-6 rounded-2xl text-center text-xs text-slate-400 border border-slate-200 md:col-span-2">尚未新增任何租賃物件，點右上角開始建立。</div>'
+            : state.properties.map(p => `
+              <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-start justify-between gap-2">
+                <div>
+                  <h4 class="font-bold text-slate-900 text-sm">${p.name}</h4>
+                  <p class="text-xs text-slate-500 mt-0.5">${p.address || '未填寫地址'}</p>
+                  <p class="text-xs font-semibold text-blue-600 mt-2">月租：${money(p.rent)}</p>
+                </div>
+                <button type="button" onclick="deleteItem('properties','${p.id}')" class="text-slate-300 hover:text-rose-500 text-xs"><i class="fa-solid fa-trash"></i></button>
+              </div>
+            `).join('')}
+        </div>
+      `;
+    }
+
+    function renderTenants() {
+      return `
+        <div class="flex items-center justify-between">
+          <p class="text-xs text-slate-500">共 ${state.tenants.length} 位房客</p>
+          <button type="button" onclick="addTenantModal()" class="bg-blue-600 text-white px-3.5 py-2 rounded-xl text-xs font-semibold">+ 新增房客</button>
+        </div>
+        <div class="space-y-2.5">
+          ${state.tenants.length === 0
+            ? '<div class="bg-white p-6 rounded-2xl text-center text-xs text-slate-400 border border-slate-200">尚未建立房客資料。</div>'
+            : state.tenants.map(t => `
+              <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-start justify-between gap-2">
+                <div>
+                  <h4 class="font-bold text-slate-900 text-sm">${t.name} <span class="text-xs font-medium text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full ml-1">${t.room}</span></h4>
+                  <p class="text-xs text-slate-500 mt-1">電話：${t.phone || '-'} ｜ 租期：${t.lease || '-'}</p>
+                </div>
+                <button type="button" onclick="deleteItem('tenants','${t.id}')" class="text-slate-300 hover:text-rose-500 text-xs"><i class="fa-solid fa-trash"></i></button>
+              </div>
+            `).join('')}
+        </div>
+      `;
+    }
+
+    function renderBills() {
+      return `
+        <div class="flex items-center justify-between">
+          <p class="text-xs text-slate-500">共 ${state.bills.length} 筆帳單</p>
+          <button type="button" onclick="addBillModal()" class="bg-blue-600 text-white px-3.5 py-2 rounded-xl text-xs font-semibold">+ 新增帳單</button>
+        </div>
+        <div class="space-y-2.5">
+          ${state.bills.length === 0
+            ? '<div class="bg-white p-6 rounded-2xl text-center text-xs text-slate-400 border border-slate-200">尚未建立收租帳單。</div>'
+            : state.bills.map(b => `
+              <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between gap-2">
+                <div>
+                  <h4 class="font-bold text-slate-900 text-sm">${b.room} <span class="text-xs text-slate-400 font-normal">(${b.month || ''})</span></h4>
+                  <p class="text-xs text-slate-500 mt-0.5">金額：<span class="font-bold text-slate-800">${money(b.amount)}</span> ｜ ${b.note || '租金／水電'}</p>
+                </div>
+                <div class="flex items-center gap-2">
+                  <button type="button" onclick="toggleBillPaid('${b.id}')" class="px-2.5 py-1 rounded-full text-[11px] font-semibold ${b.paid ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}">
+                    ${b.paid ? '已收' : '待收'}
+                  </button>
+                  <button type="button" onclick="deleteItem('bills','${b.id}')" class="text-slate-300 hover:text-rose-500 text-xs"><i class="fa-solid fa-trash"></i></button>
+                </div>
+              </div>
+            `).join('')}
+        </div>
+      `;
+    }
+
+    function renderExpenses() {
+      return `
+        <div class="flex items-center justify-between">
+          <p class="text-xs text-slate-500">共 ${state.expenses.length} 筆支出</p>
+          <button type="button" onclick="addExpenseModal()" class="bg-blue-600 text-white px-3.5 py-2 rounded-xl text-xs font-semibold">+ 新增支出</button>
+        </div>
+        <div class="space-y-2.5">
+          ${state.expenses.length === 0
+            ? '<div class="bg-white p-6 rounded-2xl text-center text-xs text-slate-400 border border-slate-200">尚未記錄任何成本支出。</div>'
+            : state.expenses.map(e => `
+              <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between gap-2">
+                <div>
+                  <h4 class="font-bold text-slate-900 text-sm">${e.title}</h4>
+                  <p class="text-xs text-slate-500 mt-0.5">${e.date || ''} · ${e.category || '其他'}</p>
+                </div>
+                <div class="flex items-center gap-3">
+                  <span class="font-bold text-rose-600 text-sm">${money(e.amount)}</span>
+                  <button type="button" onclick="deleteItem('expenses','${e.id}')" class="text-slate-300 hover:text-rose-500 text-xs"><i class="fa-solid fa-trash"></i></button>
+                </div>
+              </div>
+            `).join('')}
+        </div>
+      `;
+    }
+
+    function renderRepairs() {
+      return `
+        <div class="flex items-center justify-between">
+          <p class="text-xs text-slate-500">共 ${state.repairs.length} 件報修</p>
+          <button type="button" onclick="addRepairModal()" class="bg-blue-600 text-white px-3.5 py-2 rounded-xl text-xs font-semibold">+ 新增報修</button>
+        </div>
+        <div class="space-y-2.5">
+          ${state.repairs.length === 0
+            ? '<div class="bg-white p-6 rounded-2xl text-center text-xs text-slate-400 border border-slate-200">目前沒有報修單。</div>'
+            : state.repairs.map(r => `
+              <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between gap-2">
+                <div>
+                  <h4 class="font-bold text-slate-900 text-sm">${r.room}：${r.issue}</h4>
+                  <p class="text-xs text-slate-500 mt-0.5">廠商／聯絡：${r.vendor || '未指派'}</p>
+                </div>
+                <div class="flex items-center gap-2">
+                  <button type="button" onclick="toggleRepairStatus('${r.id}')" class="px-2.5 py-1 rounded-full text-[11px] font-semibold ${r.status === '已完成' ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-100 text-blue-700'}">
+                    ${r.status}
+                  </button>
+                  <button type="button" onclick="deleteItem('repairs','${r.id}')" class="text-slate-300 hover:text-rose-500 text-xs"><i class="fa-solid fa-trash"></i></button>
+                </div>
+              </div>
+            `).join('')}
+        </div>
+      `;
+    }
+
+    function render() {
+      const container = document.getElementById('app-content');
+      if (currentTab === 'dashboard') container.innerHTML = renderDashboard();
+      if (currentTab === 'properties') container.innerHTML = renderProperties();
+      if (currentTab === 'tenants') container.innerHTML = renderTenants();
+      if (currentTab === 'bills') container.innerHTML = renderBills();
+      if (currentTab === 'expenses') container.innerHTML = renderExpenses();
+      if (currentTab === 'repairs') container.innerHTML = renderRepairs();
+    }
+
+    function deleteItem(key, id) {
+      if (!confirm('確定要刪除這筆資料嗎？')) return;
+      state[key] = state[key].filter(x => x.id !== id);
+      saveState();
+      showToast('已刪除');
+    }
+
+    function toggleBillPaid(id) {
+      const b = state.bills.find(x => x.id === id);
+      if (b) { b.paid = !b.paid; saveState(); }
+    }
+
+    function toggleRepairStatus(id) {
+      const r = state.repairs.find(x => x.id === id);
+      if (r) { r.status = r.status === '已完成' ? '處理中' : '已完成'; saveState(); }
+    }
+
+    function addPropertyModal() {
+      openFormModal('新增租賃物', `
+        <input id="f-name" placeholder="房號／名稱（例：虎林街 3A）" class="w-full px-3 py-2 border rounded-xl" />
+        <input id="f-addr" placeholder="地址（選填）" class="w-full px-3 py-2 border rounded-xl" />
+        <input id="f-rent" type="number" placeholder="預設月租金" class="w-full px-3 py-2 border rounded-xl" />
+        <button type="button" onclick="submitProperty()" class="w-full bg-blue-600 text-white py-2.5 rounded-xl font-semibold">儲存</button>
+      `);
+    }
+    function submitProperty() {
+      const name = document.getElementById('f-name').value.trim();
+      if (!name) return showToast('請輸入房號名稱');
+      state.properties.push({
+        id: uid(),
+        name,
+        address: document.getElementById('f-addr').value.trim(),
+        rent: Number(document.getElementById('f-rent').value || 0)
+      });
+      closeFormModal(); saveState(); showToast('已新增物件');
+    }
+
+    function addTenantModal() {
+      openFormModal('新增房客', `
+        <input id="f-tname" placeholder="房客姓名" class="w-full px-3 py-2 border rounded-xl" />
+        <input id="f-troom" placeholder="承租房號" class="w-full px-3 py-2 border rounded-xl" />
+        <input id="f-tphone" placeholder="聯絡電話" class="w-full px-3 py-2 border rounded-xl" />
+        <input id="f-tlease" placeholder="租期（例：2026/01 - 2027/01）" class="w-full px-3 py-2 border rounded-xl" />
+        <button type="button" onclick="submitTenant()" class="w-full bg-blue-600 text-white py-2.5 rounded-xl font-semibold">儲存</button>
+      `);
+    }
+    function submitTenant() {
+      const name = document.getElementById('f-tname').value.trim();
+      if (!name) return showToast('請輸入房客姓名');
+      state.tenants.push({
+        id: uid(),
+        name,
+        room: document.getElementById('f-troom').value.trim(),
+        phone: document.getElementById('f-tphone').value.trim(),
+        lease: document.getElementById('f-tlease').value.trim()
+      });
+      closeFormModal(); saveState(); showToast('已新增房客');
+    }
+
+    function addBillModal() {
+      openFormModal('新增收租帳單', `
+        <input id="f-broom" placeholder="房號（例：虎林街 3A）" class="w-full px-3 py-2 border rounded-xl" />
+        <input id="f-bmonth" placeholder="月份（例：2026-12）" value="${new Date().toISOString().slice(0,7)}" class="w-full px-3 py-2 border rounded-xl" />
+        <input id="f-bamount" type="number" placeholder="總金額（含水電）" class="w-full px-3 py-2 border rounded-xl" />
+        <input id="f-bnote" placeholder="備註（例：租金+電費150度）" class="w-full px-3 py-2 border rounded-xl" />
+        <button type="button" onclick="submitBill()" class="w-full bg-blue-600 text-white py-2.5 rounded-xl font-semibold">儲存</button>
+      `);
+    }
+    function submitBill() {
+      const room = document.getElementById('f-broom').value.trim();
+      const amount = Number(document.getElementById('f-bamount').value || 0);
+      if (!room || !amount) return showToast('請填寫房號與金額');
+      state.bills.unshift({
+        id: uid(),
+        room,
+        month: document.getElementById('f-bmonth').value.trim(),
+        amount,
+        note: document.getElementById('f-bnote').value.trim(),
+        paid: false
+      });
+      closeFormModal(); saveState(); showToast('已新增帳單');
+    }
+
+    function addExpenseModal() {
+      openFormModal('新增成本支出', `
+        <input id="f-etitle" placeholder="支出項目（例：換熱水器）" class="w-full px-3 py-2 border rounded-xl" />
+        <input id="f-eamount" type="number" placeholder="金額" class="w-full px-3 py-2 border rounded-xl" />
+        <input id="f-ecat" placeholder="分類（例：修繕／管理費）" class="w-full px-3 py-2 border rounded-xl" />
+        <input id="f-edate" type="date" value="${new Date().toISOString().slice(0,10)}" class="w-full px-3 py-2 border rounded-xl" />
+        <button type="button" onclick="submitExpense()" class="w-full bg-blue-600 text-white py-2.5 rounded-xl font-semibold">儲存</button>
+      `);
+    }
+    function submitExpense() {
+      const title = document.getElementById('f-etitle').value.trim();
+      const amount = Number(document.getElementById('f-eamount').value || 0);
+      if (!title || !amount) return showToast('請填寫項目與金額');
+      state.expenses.unshift({
+        id: uid(),
+        title,
+        amount,
+        category: document.getElementById('f-ecat').value.trim() || '其他',
+        date: document.getElementById('f-edate').value
+      });
+      closeFormModal(); saveState(); showToast('已新增支出');
+    }
+
+    function addRepairModal() {
+      openFormModal('新增報修單', `
+        <input id="f-rroom" placeholder="房號" class="w-full px-3 py-2 border rounded-xl" />
+        <input id="f-rissue" placeholder="報修問題（例：冷氣不冷）" class="w-full px-3 py-2 border rounded-xl" />
+        <input id="f-rvendor" placeholder="廠商／電話（選填）" class="w-full px-3 py-2 border rounded-xl" />
+        <button type="button" onclick="submitRepair()" class="w-full bg-blue-600 text-white py-2.5 rounded-xl font-semibold">儲存</button>
+      `);
+    }
+    function submitRepair() {
+      const room = document.getElementById('f-rroom').value.trim();
+      const issue = document.getElementById('f-rissue').value.trim();
+      if (!room || !issue) return showToast('請填寫房號與問題');
+      state.repairs.unshift({
+        id: uid(),
+        room,
+        issue,
+        vendor: document.getElementById('f-rvendor').value.trim(),
+        status: '處理中'
+      });
+      closeFormModal(); saveState(); showToast('已新增報修單');
+    }
+
+    render();
+    initCloudFromStorage();
+  </script>
+</body>
+</html>
