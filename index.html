@@ -1401,8 +1401,7 @@
     function copySettlementText() {
       const name = document.getElementById('tenantName').value || '房客';
       const plain = document.getElementById('settlementResult').innerText;
-      navigator.clipboard.writeText(`【${name} 退租電費結算明細】
-${plain}`).then(() => showToast('已複製結算明細'));
+      navigator.clipboard.writeText(`【${name} 退租電費結算明細】\n${plain}`).then(() => showToast('已複製結算明細'));
     }
 
     function openTenantModal(id = '') {
@@ -1745,8 +1744,7 @@ ${plain}`).then(() => showToast('已複製結算明細'));
       if (b.paidAmount > 0) lines.push(`已收金額：${fmtMoney(b.paidAmount)}，尚餘：${fmtMoney(Math.max(0, b.total - b.paidAmount))}`);
       if (b.dueDate) lines.push(`繳款期限：${b.dueDate}`);
       lines.push('匯款完成後再請告知帳號後五碼，謝謝！');
-      navigator.clipboard.writeText(lines.join('
-')).then(() => showToast('已複製催繳訊息'));
+      navigator.clipboard.writeText(lines.join('\n')).then(() => showToast('已複製催繳訊息'));
     }
 
     function renderBills() {
@@ -1837,8 +1835,7 @@ ${plain}`).then(() => showToast('已複製結算明細'));
     function exportExpensesCSV() {
       const rows = [['日期', '分類', '物件', '金額', '說明']];
       state.expenses.forEach(e => rows.push([e.date, e.category, propNameById(e.propId), e.amount, (e.desc || '').replace(/,/g, ' ')]));
-      const csv = '﻿' + rows.map(r => r.join(',')).join('
-');
+      const csv = '﻿' + rows.map(r => r.join(',')).join('\n');
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
